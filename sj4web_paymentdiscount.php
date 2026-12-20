@@ -11,7 +11,7 @@ class Sj4web_PaymentDiscount extends Module
     {
         $this->name = 'sj4web_paymentdiscount';
         $this->author = 'SJ4WEB.FR';
-        $this->version = '1.4.0';
+        $this->version = '1.4.1';
         $this->tab = 'pricing_promotion';
         $this->bootstrap = true;
         parent::__construct();
@@ -598,7 +598,7 @@ class Cart extends CartCore
 
         // Fallback sur le cookie si disponible
         if (!$paymentModule) {
-            $paymentModule = $this->context->cookie->payment_module ?? null;
+            $paymentModule = $this->getCookiePaymentModule();
             $this->fileLog("Module de paiement depuis cookie (fallback)", [
                 'payment_module' => $paymentModule
             ]);
@@ -827,6 +827,11 @@ class Cart extends CartCore
             return true;
         }
 
+        // Contexte 1 bis : contrôleur AJAX toggle du module (choix du paiement au checkout)
+        if ($this->isOwnToggleController()) {
+            return true;
+        }
+
         // Contexte 2 : Contrôleur de module de paiement
         if ($controller instanceof ModuleFrontController) {
             $moduleName = get_class($controller);
@@ -846,14 +851,66 @@ class Cart extends CartCore
             return true;
         }
 
-        // Contexte 4 : Page de validation spécifique
+        // Contexte 4 : Page de validation spécifique.
+        // Le paramètre 'module' n'est retenu que s'il désigne un vrai module de paiement :
+        // tout contrôleur de module (ex. /module/ps_shoppingcart/ajax) le porte (#34).
         if (Tools::getValue('step') === 'payment' ||
             Tools::getValue('payment-option') ||
-            Tools::getValue('module')) {
+            $this->isPaymentModuleName((string) Tools::getValue('module'))) {
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Choix de paiement mémorisé par le contrôleur toggle, seulement s'il a été fait
+     * pour le panier courant (sinon un choix d'une visite précédente retirait la remise).
+     */
+    protected function getCookiePaymentModule(): ?string
+    {
+        $cookie = $this->context->cookie;
+        $cart = $this->context->cart;
+        if (!$cookie || !isset($cookie->payment_module) || (string) $cookie->payment_module === '') {
+            return null;
+        }
+        if (!$cart || !$cart->id || (int) ($cookie->payment_module_cart ?? 0) !== (int) $cart->id) {
+            return null;
+        }
+
+        return (string) $cookie->payment_module;
+    }
+
+    /**
+     * Le contrôleur AJAX toggle du module : il doit lire le cookie payment_module.
+     */
+    protected function isOwnToggleController(): bool
+    {
+        return $this->context->controller instanceof Sj4web_PaymentDiscountToggleModuleFrontController;
+    }
+
+    /**
+     * Vrai seulement si $name est le nom technique d'un module installé qui étend PaymentModule.
+     * Le nom vient de la requête : il est validé avant toute instanciation.
+     */
+    protected function isPaymentModuleName(string $name): bool
+    {
+        static $cache = [];
+
+        if ($name === '' || !Validate::isModuleName($name)) {
+            return false;
+        }
+        $key = strtolower($name);
+        if (!array_key_exists($key, $cache)) {
+            $isPayment = false;
+            if (Module::isInstalled($name)) {
+                $instance = Module::getInstanceByName($name);
+                $isPayment = $instance instanceof PaymentModule;
+            }
+            $cache[$key] = $isPayment;
+        }
+
+        return $cache[$key];
     }
 
     /**
@@ -883,20 +940,19 @@ class Cart extends CartCore
     protected function getCurrentPaymentModule(): ?string
     {
         // Priorité 0 : Cookie (seulement si on est dans le bon contexte)
-        if ($this->isInPaymentContext() && isset($this->context->cookie->payment_module)) {
-            $cookieModule = $this->context->cookie->payment_module;
+        if ($this->isInPaymentContext() && ($cookieModule = $this->getCookiePaymentModule())) {
             if (!$this->isSystemModule($cookieModule)) {
                 $this->fileLog("Module detected via cookie: $cookieModule");
                 return $cookieModule;
             }
         }
 
-        // Priorité 1 : Paramètre direct 'module' (validation PayPal/autres)
-        if ($module = Tools::getValue('module')) {
-            if (!$this->isSystemModule($module)) {
-                $this->fileLog("Module detected via Tools::getValue('module'): $module");
-                return $module;
-            }
+        // Priorité 1 : Paramètre direct 'module' (validation PayPal/autres),
+        // seulement s'il s'agit d'un module de paiement (#34)
+        $module = (string) Tools::getValue('module');
+        if ($module !== '' && !$this->isSystemModule($module) && $this->isPaymentModuleName($module)) {
+            $this->fileLog("Module detected via Tools::getValue('module'): $module");
+            return $module;
         }
 
         // Priorité 2 : Payment option (sélection checkout)
@@ -907,13 +963,8 @@ class Cart extends CartCore
             }
         }
 
-        // Priorité 3 : Paramètre fc (fallback pour certains modules)
-        if ($fc = Tools::getValue('fc')) {
-            if (!$this->isSystemModule($fc)) {
-                $this->fileLog("Module detected via fc: $fc");
-                return $fc;
-            }
-        }
+        // L'ancien repli sur le paramètre 'fc' est retiré (#34) : pour tout contrôleur de
+        // module il vaut 'module', ce qui faisait croire à un paiement non autorisé.
 
         return null;
     }

@@ -193,3 +193,13 @@ Les logs sont visibles dans :
 - Protection contre les injections SQL
 - Échappement des données d'affichage
 - Fichiers `index.php` de protection dans tous les répertoires
+
+## Tests
+
+Test CLI (base locale, crée puis supprime un panier temporaire) :
+
+```
+php modules/sj4web_paymentdiscount/tests/payment_context_test.php [racine PrestaShop]
+```
+
+Il vérifie que le mini-panier (`/module/ps_shoppingcart/ajax`) n'est pas pris pour un paiement (ticket #34), que le paramètre `module` n'est retenu que pour un vrai module de paiement, que le choix en cookie est lié au panier, et le comportement du contrôleur `toggle` (carte, virement, Oney). Le dossier `tests/` ne se déploie pas.

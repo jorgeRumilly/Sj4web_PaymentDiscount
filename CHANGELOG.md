@@ -5,6 +5,14 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-20
+
+### Corrigé (ticket #34 : remise PAY3/PAY5 absente du total du mini-panier, puis retirée)
+- `getCurrentPaymentModule()` ne prend plus le paramètre `fc` pour un moyen de paiement. Pour tout contrôleur de module (`/module/ps_shoppingcart/ajax`, etc.), il vaut `module` : le module croyait à un paiement non autorisé, remettait la remise dans le total du mini-panier et la retirait du panier si celui-ci était enregistré pendant la requête.
+- Le paramètre `module` n'est retenu (dans `getCurrentPaymentModule()` et dans le contexte 4 de `isInPaymentContext()`) que s'il désigne un module installé qui étend `PaymentModule` (`isPaymentModuleName()`, nom validé par `Validate::isModuleName` avant instanciation).
+- Le contrôleur `toggle` du module est déclaré explicitement comme contexte de paiement (il l'était avant par le paramètre `module`).
+- Le choix de paiement en cookie est lié au panier (`payment_module_cart`) : un choix fait sur un ancien panier ne retire plus la remise du nouveau (`getCookiePaymentModule()`).
+
 ## Traductions remises aux règles PrestaShop - 2026-11-16 (sans changement de version)
 - Domaine corrigé : `Modules.Sj4webPaymentdiscount.Admin` devient `Modules.Sj4webpaymentdiscount.Admin` (une majuscule puis des minuscules), sinon la page BO International > Traductions ne trouve aucune expression du module.
 - `isUsingNewTranslationSystem()` ajouté (retourne `true`).
