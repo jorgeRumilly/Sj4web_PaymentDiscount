@@ -83,6 +83,8 @@ class Sj4web_PaymentDiscountToggleModuleFrontController extends ModuleFrontContr
             // ✅ Sauvegarder le choix de paiement en cookie
             if (!empty($paymentModule)) {
                 $this->context->cookie->payment_module = $paymentModule;
+                // Lie le choix à ce panier : un choix fait sur un ancien panier ne compte plus (#34)
+                $this->context->cookie->payment_module_cart = (int) $cart->id;
                 $this->context->cookie->write();
 //                $this->fileLog("Cookie payment_module sauvegardé", $paymentModule);
             }
